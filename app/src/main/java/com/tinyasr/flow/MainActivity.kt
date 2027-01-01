@@ -425,7 +425,31 @@ private fun FlowHomeTab(
                             },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Enable Keyboard", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("1. Enable KB", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                                imm.showInputMethodPicker()
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("2. Switch KB", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                )
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Allow Restricted", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(
                             onClick = {
@@ -436,6 +460,13 @@ private fun FlowHomeTab(
                             val active = FlowAccessibilityService.instance != null
                             Text(if (active) "Auto-Insert ON" else "Auto-Insert", maxLines = 1)
                         }
+                    }
+                    if (FlowAccessibilityService.instance == null) {
+                        Text(
+                            "If Android says 'App was denied access': tap 'Allow Restricted' → tap ⋮ (top-right) → 'Allow restricted settings', then turn on Auto-Insert.",
+                            color = TextMuted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
             }

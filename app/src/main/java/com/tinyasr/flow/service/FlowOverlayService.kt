@@ -196,7 +196,7 @@ class FlowOverlayService : Service() {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = (24 * density).toInt()
-            y = (resources.displayMetrics.heightPixels * 0.45f).toInt()
+            y = (resources.displayMetrics.heightPixels * 0.25f).toInt()
         }
 
         var downX = 0f
