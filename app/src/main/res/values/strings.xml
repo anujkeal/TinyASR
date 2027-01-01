@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">TinyASR Flow</string>
+    <string name="ime_name">TinyASR Flow Voice Keyboard</string>
+    <string name="accessibility_name">TinyASR Flow Auto-Insert</string>
+    <string name="accessibility_desc">Allows the floating TinyASR Flow pill to insert cleaned voice dictation directly into any app text field.</string>
+    <string name="recognition_name">TinyASR Flow Offline Speech</string>
+</resources>

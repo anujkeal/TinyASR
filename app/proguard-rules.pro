@@ -1,0 +1,1 @@
+-keep class com.tinyasr.flow.asr.TinyAsrNative { *; }
