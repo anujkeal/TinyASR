@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.sqrt
 
 data class StreamingTranscriptState(
@@ -55,6 +56,7 @@ class AsrEngine private constructor(private val appContext: Context) {
 
     private var recordingJob: Job? = null
     private var activeSessionPtr: Long = 0L
+    private val sessionGeneration = AtomicLong(0L)
 
     private val committedWords = mutableListOf<String>()
     private var lastOpen = ""
@@ -96,13 +98,16 @@ class AsrEngine private constructor(private val appContext: Context) {
         onError: (Throwable) -> Unit
     ) {
         stopAndCancelInternal()
+        val myGen = sessionGeneration.incrementAndGet()
 
         val (modelsPtr, lang) = try {
             withContext(Dispatchers.IO) { ensureLoaded(langCode) }
         } catch (t: Throwable) {
-            onError(t)
+            if (sessionGeneration.get() == myGen) onError(t)
             return
         }
+
+        if (sessionGeneration.get() != myGen) return
 
         val chunkMs = TinyAsrNative.nativeChunkMs(modelsPtr).coerceIn(40, 200)
         val chunkSamples = (SAMPLE_RATE * chunkMs) / 1000
@@ -122,7 +127,14 @@ class AsrEngine private constructor(private val appContext: Context) {
 
         if (recorder.state != AudioRecord.STATE_INITIALIZED) {
             recorder.release()
-            onError(IllegalStateException("Microphone initialization failed"))
+            if (sessionGeneration.get() == myGen) {
+                onError(IllegalStateException("Microphone initialization failed"))
+            }
+            return
+        }
+
+        if (sessionGeneration.get() != myGen) {
+            recorder.release()
             return
         }
 
@@ -130,7 +142,13 @@ class AsrEngine private constructor(private val appContext: Context) {
             TinyAsrNative.nativeSessionNew(modelsPtr, lang, 4, false)
         } catch (t: Throwable) {
             recorder.release()
-            onError(t)
+            if (sessionGeneration.get() == myGen) onError(t)
+            return
+        }
+
+        if (sessionGeneration.get() != myGen) {
+            recorder.release()
+            TinyAsrNative.nativeSessionFree(sessionPtr)
             return
         }
 
@@ -150,7 +168,7 @@ class AsrEngine private constructor(private val appContext: Context) {
             val floatBuf = FloatArray(chunkSamples)
             try {
                 recorder.startRecording()
-                while (isActive) {
+                while (isActive && sessionGeneration.get() == myGen) {
                     val read = recorder.read(shortBuf, 0, chunkSamples)
                     if (read > 0) {
                         var sumSq = 0.0
@@ -163,7 +181,7 @@ class AsrEngine private constructor(private val appContext: Context) {
                         onAmplitude((rms * 4.5f).coerceIn(0.05f, 1f))
 
                         val eventsJson = TinyAsrNative.nativeSessionPush(sessionPtr, floatBuf, read)
-                        if (!eventsJson.isNullOrBlank()) {
+                        if (!eventsJson.isNullOrBlank() && sessionGeneration.get() == myGen) {
                             parseEvents(eventsJson)
                             onState(
                                 StreamingTranscriptState(
@@ -177,7 +195,7 @@ class AsrEngine private constructor(private val appContext: Context) {
                     }
                 }
             } catch (t: Throwable) {
-                onError(t)
+                if (sessionGeneration.get() == myGen) onError(t)
             } finally {
                 runCatching { recorder.stop() }
                 runCatching { recorder.release() }
@@ -186,6 +204,7 @@ class AsrEngine private constructor(private val appContext: Context) {
     }
 
     suspend fun finishLiveDictation(): String = withContext(Dispatchers.Default) {
+        sessionGeneration.incrementAndGet()
         recordingJob?.cancel()
         recordingJob?.join()
         recordingJob = null
@@ -208,6 +227,7 @@ class AsrEngine private constructor(private val appContext: Context) {
     }
 
     suspend fun stopAndCancelInternal() {
+        sessionGeneration.incrementAndGet()
         recordingJob?.cancel()
         recordingJob?.join()
         recordingJob = null
@@ -215,6 +235,21 @@ class AsrEngine private constructor(private val appContext: Context) {
         activeSessionPtr = 0L
         if (ptr != 0L) {
             TinyAsrNative.nativeSessionFree(ptr)
+        }
+    }
+
+    fun cancelImmediately() {
+        sessionGeneration.incrementAndGet()
+        val job = recordingJob
+        recordingJob = null
+        job?.cancel()
+        scope.launch {
+            job?.join()
+            val ptr = activeSessionPtr
+            activeSessionPtr = 0L
+            if (ptr != 0L) {
+                TinyAsrNative.nativeSessionFree(ptr)
+            }
         }
     }
 
