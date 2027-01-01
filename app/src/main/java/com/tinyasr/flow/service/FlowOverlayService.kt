@@ -185,7 +185,9 @@ class FlowOverlayService : Service() {
                 val params = layoutParams ?: return@collectLatest
 
                 if (state.shouldShowBubble) {
-                    positionAboveKeyboard(container, params, state.imeTopY)
+                    if (state.accessibilityConnected) {
+                        positionAboveKeyboard(container, params, state.imeTopY)
+                    }
                     if (container.visibility != View.VISIBLE) {
                         container.visibility = View.VISIBLE
                     }
@@ -207,11 +209,14 @@ class FlowOverlayService : Service() {
         params: WindowManager.LayoutParams,
         imeTopY: Int
     ) {
-        if (imeTopY <= 0) return
         val d = resources.displayMetrics.density
         val margin = (10 * d).toInt()
         val pillHeight = container.height.takeIf { it > 0 } ?: (42 * d).toInt()
-        val targetY = (imeTopY - pillHeight - margin).coerceAtLeast((24 * d).toInt())
+        val targetY = if (imeTopY > 0) {
+            (imeTopY - pillHeight - margin).coerceAtLeast((24 * d).toInt())
+        } else {
+            (resources.displayMetrics.heightPixels * 0.52f).toInt()
+        }
 
         if (!userDraggedHorizontally) {
             val pillWidth = container.width.takeIf { it > 0 } ?: (92 * d).toInt()

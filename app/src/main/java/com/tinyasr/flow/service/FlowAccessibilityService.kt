@@ -17,12 +17,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 data class KeyboardUiState(
+    val accessibilityConnected: Boolean = false,
     val isKeyboardOpen: Boolean = false,
     val imeTopY: Int = -1,
     val isPasswordField: Boolean = false
 ) {
     val shouldShowBubble: Boolean
-        get() = isKeyboardOpen && !isPasswordField
+        get() = !accessibilityConnected || (isKeyboardOpen && !isPasswordField)
 }
 
 class FlowAccessibilityService : AccessibilityService() {
@@ -95,6 +96,7 @@ class FlowAccessibilityService : AccessibilityService() {
         val isPwd = focused != null && isPasswordNode(focused)
 
         val next = KeyboardUiState(
+            accessibilityConnected = true,
             isKeyboardOpen = imeOpen,
             imeTopY = imeTop,
             isPasswordField = isPwd
