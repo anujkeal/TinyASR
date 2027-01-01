@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -28,6 +29,8 @@ data class KeyboardUiState(
 
 class FlowAccessibilityService : AccessibilityService() {
     companion object {
+        private const val TAG = "FlowAccessibility"
+
         @Volatile
         var instance: FlowAccessibilityService? = null
             private set
@@ -107,9 +110,14 @@ class FlowAccessibilityService : AccessibilityService() {
     }
 
     fun beginLiveSession() {
+        activeLiveSession = null
         val node = findFocusedEditableNode()
-        if (node == null || !node.isEditable || isPasswordNode(node)) {
-            activeLiveSession = null
+        if (node == null || !node.isEditable) {
+            Log.d(TAG, "beginLiveSession: no editable focused node")
+            return
+        }
+        if (isPasswordNode(node)) {
+            Log.d(TAG, "beginLiveSession: skipped password field")
             return
         }
 
@@ -119,10 +127,17 @@ class FlowAccessibilityService : AccessibilityService() {
         val selEnd = node.textSelectionEnd.takeIf { it in selStart..actualExisting.length }
             ?: selStart
 
+        val prefix = actualExisting.substring(0, selStart)
+        val suffix = actualExisting.substring(selEnd)
+        Log.d(
+            TAG,
+            "beginLiveSession: pkg=$currentPackageName text='$actualExisting' len=${actualExisting.length} sel=[$selStart,$selEnd] prefix='$prefix' suffix='$suffix'"
+        )
+
         activeLiveSession = LiveSession(
             targetNode = node,
-            prefix = actualExisting.substring(0, selStart),
-            suffix = actualExisting.substring(selEnd),
+            prefix = prefix,
+            suffix = suffix,
             setTextSupported = true,
             wrotePartial = false
         )
@@ -230,7 +245,7 @@ class FlowAccessibilityService : AccessibilityService() {
 
     private fun resolveLiveNode(session: LiveSession): AccessibilityNodeInfo? {
         val saved = session.targetNode
-        if (saved != null && saved.refresh() && saved.isEditable) {
+        if (saved != null && saved.refresh() && saved.isEditable && !isPasswordNode(saved)) {
             return saved
         }
         val current = findFocusedEditableNode()
@@ -243,8 +258,12 @@ class FlowAccessibilityService : AccessibilityService() {
 
     private fun findFocusedEditableNode(): AccessibilityNodeInfo? {
         val root = rootInActiveWindow ?: return null
+        root.refresh()
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-        if (focused != null && focused.isEditable) return focused
+        if (focused != null) {
+            focused.refresh()
+            if (focused.isEditable) return focused
+        }
         return findFirstEditable(root)
     }
 
@@ -318,6 +337,7 @@ class FlowAccessibilityService : AccessibilityService() {
 
     private fun findFirstEditable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
         if (node == null) return null
+        node.refresh()
         if (node.isEditable && node.isFocused) return node
         for (i in 0 until node.childCount) {
             val found = findFirstEditable(node.getChild(i))

@@ -222,6 +222,9 @@ class AsrEngine private constructor(private val appContext: Context) {
                 listOf(lastOpen, lastTail).filter { it.isNotBlank() }.joinToString(" ")
             }
         } finally {
+            committedWords.clear()
+            lastOpen = ""
+            lastTail = ""
             TinyAsrNative.nativeSessionFree(ptr)
         }
     }
@@ -231,6 +234,9 @@ class AsrEngine private constructor(private val appContext: Context) {
         recordingJob?.cancel()
         recordingJob?.join()
         recordingJob = null
+        committedWords.clear()
+        lastOpen = ""
+        lastTail = ""
         val ptr = activeSessionPtr
         activeSessionPtr = 0L
         if (ptr != 0L) {
@@ -243,6 +249,9 @@ class AsrEngine private constructor(private val appContext: Context) {
         val job = recordingJob
         recordingJob = null
         job?.cancel()
+        committedWords.clear()
+        lastOpen = ""
+        lastTail = ""
         scope.launch {
             job?.join()
             val ptr = activeSessionPtr
